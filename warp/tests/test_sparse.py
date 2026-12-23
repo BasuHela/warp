@@ -1088,6 +1088,32 @@ def test_bsr_transpose_padded_column_bounds(test, device):
                     test.assertEqual(dest.nnz_sync(), nrow)
 
 
+def test_bsr_transpose_masked_padded_dest(test, device):
+    src = bsr_from_triplets(
+        3,
+        2,
+        rows=wp.array([0, 1, 2], dtype=int, device=device),
+        columns=wp.array([1, 0, 1], dtype=int, device=device),
+        values=wp.array([1.0, 2.0, 3.0], dtype=float, device=device),
+    )
+    dest = bsr_zeros(2, 3, float, device=device, row_capacity=3)
+    bsr_set_transpose(dest, src, topology="padded")
+    assert_np_equal(dest.offsets.numpy(), np.array([0, 3, 6]))
+    assert_np_equal(dest.row_counts.numpy(), np.array([1, 2]))
+
+    # Slack columns are uninitialized. Give them an out-of-range value to
+    # check that they are not used to index the rows of the source.
+    columns = dest.columns.numpy().copy()
+    columns[[1, 2, 5]] = 1 << 30
+    dest.columns.assign(columns)
+
+    src.values.assign([10.0, 20.0, 30.0])
+    bsr_set_transpose(dest, src, topology="masked")
+
+    assert_np_equal(dest.row_counts.numpy(), np.array([1, 2]))
+    np.testing.assert_allclose(_bsr_to_dense(dest), _bsr_to_dense(src).T)
+
+
 def make_test_bsr_axpy(block_shape, scalar_type):
     def test_bsr_axpy(test, device):
         rng = np.random.default_rng(123)
@@ -2875,6 +2901,9 @@ add_function_test(TestSparse, "test_bsr_compress_structure_only", test_bsr_compr
 add_function_test(TestSparse, "test_csr_transpose", make_test_bsr_transpose((1, 1), wp.float32), devices=devices)
 add_function_test(
     TestSparse, "test_bsr_transpose_padded_column_bounds", test_bsr_transpose_padded_column_bounds, devices=devices
+)
+add_function_test(
+    TestSparse, "test_bsr_transpose_masked_padded_dest", test_bsr_transpose_masked_padded_dest, devices=devices
 )
 add_function_test(TestSparse, "test_bsr_transpose_1_3", make_test_bsr_transpose((1, 3), wp.float32), devices=devices)
 add_function_test(TestSparse, "test_bsr_transpose_3_3", make_test_bsr_transpose((3, 3), wp.float64), devices=devices)

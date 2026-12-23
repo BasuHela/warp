@@ -2905,6 +2905,9 @@ def _bsr_transpose_values(
             return
     else:
         row = bsr_row_index(transposed_bsr_offsets, col_count, block, transposed_bsr_row_counts)
+        if row == -1:
+            return
+
         col = transposed_bsr_columns[block]
         src_block = bsr_block_index(col, row, bsr_offsets, bsr_columns, bsr_row_counts)
         if src_block == -1:
